@@ -14,6 +14,9 @@ actor \nodoc\ Main is TestList
 
     // Example-based tests
     test(_TestSingleLinkWithRel)
+    test(_TestRejectsCtlInUriReference)
+    test(_TestRejectsCtlInQuotedParam)
+    test(_TestAllowsTabInQuotedParam)
     test(_TestMultipleCommaLinks)
     test(_TestMultipleParams)
     test(_TestValuelessParam)

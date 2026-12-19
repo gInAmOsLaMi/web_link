@@ -95,14 +95,18 @@ class ref _LinkParser
     _pos = _pos + 1
 
     let start = _pos
-    // Scan for '>' — commas inside <...> are part of the URI
+    // Scan for '>' — commas inside <...> are part of the URI. Raw CTL
+    // bytes (RFC 7230 %x00-1F, %x7F) are rejected: a URI-Reference may
+    // not carry unencoded control characters.
     while _pos < _input.size() do
       try
-        if _input(_pos)? == '>' then
+        let ch = _input(_pos)?
+        if ch == '>' then
           let uri = _input.substring(start.isize(), _pos.isize())
           _pos = _pos + 1
           return uri
         end
+        if _is_ctl(ch) then return InvalidLinkHeader end
         _pos = _pos + 1
       else
         _Unreachable()
@@ -252,9 +256,17 @@ class ref _LinkParser
         elseif ch == '\\' then
           _pos = _pos + 1
           if _pos >= _input.size() then return InvalidLinkHeader end
-          result.push(_input(_pos)?)
+          let esc = _input(_pos)?
+          if _is_ctl(esc) and (esc != '\t') then
+            return InvalidLinkHeader
+          end
+          result.push(esc)
           _pos = _pos + 1
         else
+          // qdtext excludes CTLs except HTAB (RFC 7230 quoted-string)
+          if _is_ctl(ch) and (ch != '\t') then
+            return InvalidLinkHeader
+          end
           result.push(ch)
           _pos = _pos + 1
         end
@@ -266,6 +278,12 @@ class ref _LinkParser
 
     // Unterminated quoted string
     InvalidLinkHeader
+
+  fun _is_ctl(ch: U8): Bool =>
+    """
+    True for RFC 7230 CTL bytes: %x00-1F and %x7F.
+    """
+    (ch < ' ') or (ch == 0x7F)
 
   fun ref _skip_ows() =>
     """

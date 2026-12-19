@@ -755,3 +755,67 @@ class iso _TestWebLinkStringEscaping is UnitTest
       result,
       "<https://example.com>; rel=\"next\"" +
       "; title=\"say \\\"hi\\\" \\\\ done\"")
+
+class iso _TestRejectsCtlInUriReference is UnitTest
+  fun name(): String => "parse: rejects CTL bytes in URI reference"
+
+  fun apply(h: TestHelper) =>
+    // RFC 7230 excludes CTLs from field-content; a URI reference may
+    // not carry raw CR, LF, NUL, or DEL.
+    let inputs: Array[String val] val = recover val
+      [
+        "<https://example.com\r>; rel=\"next\""
+        "<https://example.com\n>; rel=\"next\""
+        "<https://example.com\x00>; rel=\"next\""
+        "<https://example.com\x7F>; rel=\"next\""
+      ]
+    end
+    for raw in inputs.values() do
+      match \exhaustive\ ParseLinkHeader(raw)
+      | let links: Array[WebLink val] val =>
+        h.fail("CTL in URI reference should be rejected, got " +
+          links.size().string() + " link(s)")
+      | let err: InvalidLinkHeader val =>
+        None
+      end
+    end
+
+class iso _TestRejectsCtlInQuotedParam is UnitTest
+  fun name(): String => "parse: rejects CTL bytes in quoted parameter"
+
+  fun apply(h: TestHelper) =>
+    // quoted-string = DQUOTE *( qdtext / quoted-pair ) DQUOTE;
+    // qdtext excludes CTLs except HTAB.
+    let inputs: Array[String val] val = recover val
+      [
+        "<https://example.com>; rel=\"next\r\""
+        "<https://example.com>; rel=\"next\n\""
+        "<https://example.com>; rel=\"next\x00\""
+        "<https://example.com>; rel=\"a\\\rb\""
+      ]
+    end
+    for raw in inputs.values() do
+      match \exhaustive\ ParseLinkHeader(raw)
+      | let links: Array[WebLink val] val =>
+        h.fail("CTL in quoted param should be rejected")
+      | let err: InvalidLinkHeader val =>
+        None
+      end
+    end
+
+class iso _TestAllowsTabInQuotedParam is UnitTest
+  fun name(): String => "parse: allows HTAB in quoted parameter"
+
+  fun apply(h: TestHelper) =>
+    let input = "<https://example.com>; rel=\"a\tb\""
+    match \exhaustive\ ParseLinkHeader(input)
+    | let links: Array[WebLink val] val =>
+      h.assert_eq[USize](links.size(), 1)
+      try
+        h.assert_eq[String val](links(0)?.rel(), "a\tb")
+      else
+        h.fail("could not access first link")
+      end
+    | let err: InvalidLinkHeader val =>
+      h.fail("HTAB is valid qdtext and should be accepted")
+    end
